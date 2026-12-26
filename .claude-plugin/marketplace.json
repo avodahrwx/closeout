@@ -1,0 +1,14 @@
+{
+  "name": "closeout",
+  "description": "The Closeout plugin.",
+  "owner": {
+    "name": "avodahrwx"
+  },
+  "plugins": [
+    {
+      "name": "closeout",
+      "source": "./",
+      "description": "Finishes work properly: specs match what was built, finished plans stop looking like open work, and skipped steps show up at the start of the next session."
+    }
+  ]
+}
