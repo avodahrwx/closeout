@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parseMarkdown } from './markdown.mjs';
-import { resolveIn, runGit } from './project.mjs';
+import { isSafeToOpen, resolveIn, runGit } from './project.mjs';
 import { checkLinks, decodePath } from './spec-rules.mjs';
 
 /** @typedef {import('./header.mjs').Finding} Finding */
@@ -61,8 +61,11 @@ function homeFolder(env) {
  * @param {string} root @param {string} config @param {string} home @returns {Memory | null}
  */
 function findInSettings(root, config, home) {
-  const files = [join(root, '.claude/settings.local.json'), join(root, '.claude/settings.json'), join(config, 'settings.json')];
+  const own = join(config, 'settings.json');
+  const files = [join(root, '.claude/settings.local.json'), join(root, '.claude/settings.json'), own];
   for (const file of files) {
+    // The others come with the project, which someone else may have written.
+    if (file !== own && !isSafeToOpen(root, file)) return { problem: `${file} leads to the network, so it was not read` };
     if (!existsSync(file)) continue;
     /** @type {unknown} */
     let settings;
@@ -79,7 +82,8 @@ function findInSettings(root, config, home) {
     const path = typeof value === 'string' ? value.replace(/^~(?=[/\\])/, () => home) : '';
     if (!isAbsolute(path)) return { problem: `autoMemoryDirectory in ${file} must be an absolute path or start with ~/` };
     const folder = resolve(path);
-    return isFolder(folder) ? { folder } : { problem: `${folder}, set in ${file}, does not exist` };
+    if (file !== own && !isSafeToOpen(root, folder)) return { problem: `${folder}, set in ${file}, is on the network, which a project can't choose` };
+    return isFolder(folder) ? { folder } : { problem: `${folder}, set in ${file}, does not exist or can't be reached` };
   }
   return null;
 }
@@ -118,7 +122,11 @@ function mainCheckout({ root, git }) {
 
 /** @param {string} path */
 function isFolder(path) {
-  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  } catch {
+    return false; // for example on a network drive that is offline
+  }
 }
 
 /**
@@ -129,7 +137,7 @@ function isFolder(path) {
  */
 export function checkMemory(folder, now = Date.now(), projects) {
   const files = readdirSync(folder)
-    .filter((file) => /\.md$/i.test(file) && statSync(join(folder, file), { throwIfNoEntry: false })?.isFile())
+    .filter((file) => /\.md$/i.test(file) && isSafeToOpen(folder, join(folder, file)) && statSync(join(folder, file), { throwIfNoEntry: false })?.isFile())
     .sort();
   const notes = files.filter((file) => file !== LIST).map((file) => {
     const text = readFileSync(join(folder, file), 'utf8');

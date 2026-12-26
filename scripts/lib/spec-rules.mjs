@@ -2,6 +2,7 @@
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { ABSOLUTE } from './header.mjs';
 import { parseMarkdown } from './markdown.mjs';
 import { lookUp, resolveIn, toProjectPath } from './project.mjs';
 
@@ -38,7 +39,9 @@ export function checkLinks({ root }, { file, text }) {
     const path = target.replace(/[?#].*$/s, '');
     // Websites and other schemes, headings in this file, and paths from the root of a website.
     if (!path || /^(?:[a-z][a-z0-9+.-]*:|[/\\])/i.test(path)) return [];
-    const problem = missing(root, posix.dirname(file), decodePath(path));
+    const decoded = decodePath(path);
+    if (ABSOLUTE.test(decoded)) return [];
+    const problem = missing(root, posix.dirname(file), decoded);
     return problem ? [{ rule: 'broken-link', level: 'error', file, line, detail: `${target} ${problem}` }] : [];
   });
 }
@@ -126,6 +129,7 @@ function checkOutcome({ file, text, fields }) {
 function missing(root, from, path) {
   const result = lookUp(root, resolveIn(root, from, path));
   if (result === 'found') return null;
+  if (result === 'network') return 'leads to the network, so it was not looked up';
   return result === 'missing' ? 'does not exist' : 'exists only with different upper or lower case';
 }
 

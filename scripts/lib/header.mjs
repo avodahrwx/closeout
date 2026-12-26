@@ -50,6 +50,8 @@ const ITEM = /^[ \t]*-(?=[ \t]|$)(.*)$/s;
 const BLANK_OR_COMMENT = /^[ \t]*(?:#.*)?$/s;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 // Text that means something other than itself in YAML: quotes, one-line lists, nested lists, `key: value` and so on.
+// Also network paths. On Windows, only looking at one signs in to its server.
+export const ABSOLUTE = /^(?:[/\\]|[A-Za-z]:)/;
 const NOT_PLAIN = /^["'[\]{}&*!|>%@`,]|^[-?:](?=[ \t]|$)|:(?=[ \t]|$)/;
 
 /**
@@ -242,12 +244,12 @@ function invalidItem(field, value) {
   if (!value) return `${field} has an empty entry`;
   if (CONTROL.test(value)) return `${field} has an entry with a control character`;
   if (NOT_PLAIN.test(value)) return `${field} entries must be plain paths, without quotes, brackets or "key: value"`;
+  if (ABSOLUTE.test(value)) return `${field} entries must be relative to the ${field === 'code' ? 'project root' : 'spec'}`;
   return field === 'code' ? unsafeCode(value) : null;
 }
 
 /** `code` entries are given to git, so only paths inside the project are allowed. @param {string} value */
 function unsafeCode(value) {
-  if (/^(?:[/\\]|[A-Za-z]:)/.test(value)) return 'code entries must be relative to the project root';
   if (value.split(/[/\\]/).includes('..')) return 'code entries must not contain ..';
   if (/^[:-]/.test(value)) return 'code entries must not start with : or -';
   return null;

@@ -1,6 +1,6 @@
 ---
 status: built
-verified: 2026-12-26T05:06:51Z
+verified: 2026-12-26T05:13:46Z
 supersedes: []
 code:
   - scripts/
@@ -320,6 +320,8 @@ Nothing is posted upstream as part of version 1.
 - Until there is an end-of-turn hook, Claude can forget to run close-out. The next session then
   reports the unclosed spec, but lessons from the forgotten session may be lost.
 - Drift is only found for specs that list their `code`, and only after the code is committed.
+- `plans` and `supersedes` entries must be relative paths. A path or link from the project that leads to a network server is
+  reported, not opened, because on Windows only looking at it signs in to that server. The project's own share is fine.
 - Organization-managed settings for the memory folder aren't read. `--memory` covers that.
 - Without git, only the first 20,000 files and folders are searched, nearest first.
 

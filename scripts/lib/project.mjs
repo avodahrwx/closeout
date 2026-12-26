@@ -1,8 +1,8 @@
 // Finds the project's root folder and its specs, and resolves the paths they mention.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readHeader } from './header.mjs';
 
@@ -21,6 +21,10 @@ import { readHeader } from './header.mjs';
 
 // Without git, Claude Code may have been started in a home folder, which would take many seconds to search.
 const MAX_ENTRIES = 20_000;
+
+// A volume mounted in a folder also has a name starting with \\, but is on this computer.
+const NETWORK = /^[\\/]{2}(?![?.][\\/]Volume\{)/i;
+const MAX_LINKS = 20;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -195,13 +199,45 @@ export function resolveIn(root, from, path) {
 }
 
 /**
+ * Whether a path from a project stays off the network. On Windows, only looking at \\server\share signs in to that server,
+ * and a cloned project could name one, or contain a link to one. The project's own network share is fine.
+ * @param {string} root
+ * @param {string} path absolute
+ * @param {number} [links] followed so far
+ * @returns {boolean}
+ */
+export function isSafeToOpen(root, path, links = 0) {
+  const volume = parse(path).root;
+  if (NETWORK.test(volume) && volume.toLowerCase() !== parse(root).root.toLowerCase()) return false;
+  const names = path.slice(volume.length).split(sep).filter(Boolean);
+  let current = volume;
+  for (const [index, name] of names.entries()) {
+    const parent = current;
+    current = join(parent, name);
+    const target = readLink(current);
+    if (target !== null) return links < MAX_LINKS && isSafeToOpen(root, resolve(parent, target, ...names.slice(index + 1)), links + 1);
+  }
+  return true;
+}
+
+/** Null when it isn't a link. @param {string} path */
+function readLink(path) {
+  try {
+    return readlinkSync(path);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Looks a path up with exact upper and lower case, on every system, because a difference breaks on Linux. Folders above
  * the project aren't compared: their names depend on how the project was opened.
  * @param {string} root
  * @param {string} path
- * @returns {'found' | 'missing' | 'wrong-case'}
+ * @returns {'found' | 'missing' | 'wrong-case' | 'network'} 'network' when it wasn't looked up
  */
 export function lookUp(root, path) {
+  if (!isSafeToOpen(root, path)) return 'network';
   if (!existsSync(path)) return hasOtherCase(root, path) ? 'wrong-case' : 'missing';
   const inside = relative(root, path);
   if (inside.startsWith('..') || isAbsolute(inside)) return 'found';
