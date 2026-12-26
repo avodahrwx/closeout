@@ -127,3 +127,7 @@ npm run verify
 ```
 
 This runs the type check and the tests. TypeScript is used only for checking; the plugin itself has no dependencies.
+
+## License
+
+[MIT](LICENSE)

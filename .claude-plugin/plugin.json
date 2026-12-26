@@ -4,5 +4,6 @@
   "description": "Finishes work properly: specs match what was built, finished plans stop looking like open work, and skipped steps show up at the start of the next session.",
   "author": {
     "name": "avodahrwx"
-  }
+  },
+  "license": "MIT"
 }

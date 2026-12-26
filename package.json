@@ -1,6 +1,7 @@
 {
   "name": "closeout",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Claude Code plugin that finishes work: specs, plans and memory are brought up to date before work counts as done.",
   "type": "module",
