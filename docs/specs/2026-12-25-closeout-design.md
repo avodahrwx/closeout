@@ -1,6 +1,6 @@
 ---
 status: built
-verified: 2026-12-26T05:13:46Z
+verified: 2026-12-26T18:07:41Z
 supersedes: []
 code:
   - scripts/

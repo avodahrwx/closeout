@@ -1,7 +1,9 @@
 // On Windows, only looking at a path like \\server\share signs in to that server. A cloned project must not cause that.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import fs, { mkdirSync, readlinkSync, symlinkSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { readHeader } from '../scripts/lib/header.mjs';
@@ -66,6 +68,36 @@ describe('isSafeToOpen', () => {
     assert.equal(isSafeToOpen(root, join(root, 'fine/a.md')), true);
     write(root, { 'specs/a.md': spec('draft', ['plans:', '  - ../hop/x']) });
     assert.match(checkSpecs(openProject(root))[0]?.detail ?? '', /network/);
+  });
+  test('a link whose name only JavaScript sees as the same in lower case', windows, (t) => {
+    const root = makeProject(t, {});
+    if (!link(SERVER, join(root, '\u00df'), 'dir')) return t.skip('no right to create links');
+    const listed = t.mock.method(fs, 'readdirSync');
+    syncBuiltinESMExports();
+    t.after(() => {
+      listed.mock.restore();
+      syncBuiltinESMExports();
+    });
+    assert.equal(lookUp(root, join(root, '\u1e9e', 'a.md')), 'missing');
+    assert.deepEqual(listed.mock.calls.map((call) => call.arguments[0]), [root]);
+  });
+  test("links in Windows' own notation, made by git as in a clone", windows, (t) => {
+    const root = makeProject(t, {});
+    /** @param {string[]} args @param {string} [input] */
+    const git = (args, input = '') => execFileSync('git', ['-C', root, '-c', 'core.symlinks=true', ...args], { input, encoding: 'utf8', stdio: 'pipe' }).trim();
+    const targets = ['\\??\\GLOBALROOT\\Device\\Mup\\', '/??/GLOBALROOT/Device/Mup/', '\\\\?\\GLOBALROOT\\Device\\Mup\\', '/??/UNC/', '//./UNC/', '//?/UNC/', '//'];
+    for (const [index, start] of targets.entries()) {
+      const target = `${start}closeout-test.invalid/share`;
+      git(['update-index', '--add', '--cacheinfo', `120000,${git(['hash-object', '-w', '--stdin'], target)},link${index}`]);
+      const path = join(root, `link${index}`);
+      try {
+        git(['checkout-index', '-f', `link${index}`]);
+        readlinkSync(path);
+      } catch {
+        return t.skip('no right to create links');
+      }
+      assert.equal(isSafeToOpen(root, path), false, target);
+    }
   });
   test('links that go in circles', (t) => {
     const root = makeProject(t, {});

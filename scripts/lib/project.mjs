@@ -223,7 +223,9 @@ export function isSafeToOpen(root, path, links = 0) {
 /** Null when it isn't a link. @param {string} path */
 function readLink(path) {
   try {
-    return readlinkSync(path);
+    const target = readlinkSync(path);
+    // Windows stores some targets in a notation that Node would take for a folder on the current drive.
+    return sep === '\\' ? target.replace(/^[\\/]\?\?[\\/]/, () => '\\\\?\\') : target;
   } catch {
     return null;
   }
@@ -259,6 +261,8 @@ function hasOtherCase(root, path) {
     const match = namesIn(folder).find((other) => other.toLowerCase() === wanted);
     if (match === undefined) return false;
     folder = join(folder, match);
+    // This name can differ from the one lookUp checked, so it can be another link.
+    if (!isSafeToOpen(root, folder)) return false;
   }
   return true;
 }
